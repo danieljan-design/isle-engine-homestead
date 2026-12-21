@@ -1,0 +1,897 @@
+/* Isle Engine HUD. Frosted glass over the scene: a dark green-grey tint on a strong backdrop blur, a
+   soft 1 px light border, round corners and a soft shadow. Outfit throughout, white text with softer
+   grey labels, thin line icons. Everything is prefixed hud- and lives inside #ui. */
+
+/* how bright the world behind the glass is (snow, fog, the open sky when zoomed out): hud.js sets it,
+   the glass gets a little stronger so white text stays readable */
+@property --hud-k {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+#ui {
+  --hud-k: 0;
+  transition: --hud-k 1.6s ease;
+  --hud-edge: 18px; /* the top corners */
+  --hud-bottom: 32px; /* the bar from the bottom */
+  --hud-font: 'Outfit', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --hud-text: rgba(248, 251, 246, 0.97);
+  --hud-text-2: rgba(240, 246, 238, 0.84);
+  --hud-label: rgba(232, 240, 230, 0.62);
+  --hud-faint: rgba(232, 240, 230, 0.5);
+  --hud-line: rgba(255, 255, 255, 0.075);
+  --hud-border: rgba(255, 255, 255, 0.15);
+  --hud-hover: rgba(255, 255, 255, 0.08);
+  --hud-fill: rgba(255, 255, 255, 0.15);
+  --hud-on: rgba(178, 204, 132, 0.92); /* a switch that is on: soft leaf green */
+  --hud-ease: cubic-bezier(0.22, 0.75, 0.2, 1);
+  font-family: var(--hud-font);
+  color: var(--hud-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* things that must never catch the pointer (index.html gives every child of #ui pointer events) */
+#ui > .hud-place,
+#ui > .hud-prompt,
+#ui > .hud-toasts,
+#ui > .hud-tip,
+#ui > .hud-flash {
+  pointer-events: none;
+}
+
+.hud-glass {
+  /* the blur is squeezed towards mid grey and dimmed before the tint, so the glass keeps the scene's
+     colour on grass and still holds white text over bright snow, fog and sky */
+  background: linear-gradient(180deg, rgba(36, 48, 40, calc(0.2 + 0.2 * var(--hud-k))), rgba(22, 31, 26, calc(0.3 + 0.18 * var(--hud-k))));
+  -webkit-backdrop-filter: blur(34px) saturate(1.15) contrast(0.8) brightness(calc(0.8 - 0.14 * var(--hud-k)));
+  backdrop-filter: blur(34px) saturate(1.15) contrast(0.8) brightness(calc(0.8 - 0.14 * var(--hud-k)));
+  border: 1px solid var(--hud-border);
+  box-shadow: 0 0 0 1px rgba(6, 12, 9, 0.14), 0 16px 36px -14px rgba(3, 9, 6, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  box-sizing: border-box;
+}
+
+.hud-ico {
+  display: block;
+  flex: none;
+}
+
+button.hud-btn,
+button.hud-arrow,
+button.hud-close,
+button.hud-switch,
+button.hud-tile,
+button.hud-menu-row,
+button.hud-eggs,
+button.hud-peek,
+button.hud-clue-next {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+#ui button:focus {
+  outline: none;
+}
+#ui button:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.55);
+  outline-offset: 2px;
+}
+
+/* ---- whole-HUD states -------------------------------------------------------------------------- */
+.hud-place,
+.hud-eggs,
+.hud-bar {
+  transition: opacity 0.5s ease, transform 0.6s var(--hud-ease);
+}
+#ui.hud-is-hidden > .hud-place,
+#ui.hud-is-hidden > .hud-eggs,
+#ui.hud-is-hidden > .hud-bar,
+#ui.hud-is-hidden > .hud-prompt,
+#ui.hud-is-hidden > .hud-panel {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+#ui.hud-is-hidden > .hud-bar {
+  transform: translateY(16px);
+}
+
+/* ---- the place card, top left -------------------------------------------------------------------- */
+.hud-place {
+  position: absolute;
+  left: 22px;
+  top: 18px;
+  max-width: 60vw;
+  text-shadow: 0 1px 2px rgba(5, 11, 8, calc(0.55 + 0.2 * var(--hud-k))), 0 0 14px rgba(5, 11, 8, calc(0.45 + 0.3 * var(--hud-k)));
+}
+/* a soft shade behind the card: always a little (bright clouds and lit lawn), more over snow, fog or open sky */
+.hud-place::before {
+  content: '';
+  position: absolute;
+  left: -48px;
+  top: -34px;
+  right: -70px;
+  bottom: -30px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(8, 16, 12, calc(0.24 + 0.3 * var(--hud-k))), rgba(8, 16, 12, 0));
+}
+.hud-place-name {
+  font: 500 20px/26px var(--hud-font);
+  letter-spacing: -0.005em;
+  color: var(--hud-text);
+  white-space: nowrap;
+}
+.hud-place-name span {
+  display: inline-block;
+  transition: opacity 0.26s ease, transform 0.42s var(--hud-ease);
+}
+.hud-place.is-swap .hud-place-name span {
+  opacity: 0;
+  transform: translateY(-3px);
+}
+.hud-place-line {
+  margin-top: 1px;
+  font: 400 13px/18px var(--hud-font);
+  word-spacing: 0.12em;
+  color: rgba(236, 243, 234, calc(0.76 + 0.16 * var(--hud-k)));
+  white-space: nowrap;
+}
+
+/* ---- the Easter egg pill, top right -------------------------------------------------------------- */
+.hud-eggs {
+  position: absolute;
+  left: 0; /* placed in whole pixels from the right edge by hud.js */
+  top: var(--hud-edge);
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 13px 0 14px;
+  border-radius: 22px;
+  color: var(--hud-text);
+  white-space: nowrap;
+  transition: opacity 0.5s ease, background-color 0.2s ease;
+}
+.hud-eggs[hidden] {
+  display: none;
+}
+.hud-eggs:hover,
+.hud-eggs.is-open {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.hud-eggs-n {
+  font: 500 16px/1 var(--hud-font);
+  margin-left: 1px;
+}
+.hud-eggs-of {
+  font: 400 15px/1 var(--hud-font);
+  color: var(--hud-text-2);
+}
+.hud-eggs-chev {
+  color: var(--hud-label);
+  margin-left: 1px;
+  transition: transform 0.35s var(--hud-ease);
+}
+.hud-eggs.is-open .hud-eggs-chev {
+  transform: rotate(180deg);
+}
+.hud-eggs.is-pop {
+  animation: hud-pop 1s var(--hud-ease);
+}
+@keyframes hud-pop {
+  0% {
+    box-shadow: 0 0 0 1px rgba(6, 12, 9, 0.14), 0 0 0 0 rgba(236, 244, 214, 0.5);
+  }
+  100% {
+    box-shadow: 0 0 0 1px rgba(6, 12, 9, 0.14), 0 0 0 12px rgba(236, 244, 214, 0);
+  }
+}
+
+/* ---- the bar, bottom centre ------------------------------------------------------------------------ */
+.hud-bar {
+  position: absolute;
+  left: 0; /* set in whole pixels by hud.js */
+  bottom: var(--hud-bottom);
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 24px;
+}
+#ui > .hud-bar.is-away {
+  opacity: 0;
+  transform: translateY(16px);
+  pointer-events: none;
+}
+.hud-btn {
+  box-sizing: border-box;
+  width: 48px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--hud-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.22s ease, box-shadow 0.22s ease;
+}
+.hud-btn[hidden] {
+  display: none;
+}
+.hud-btn:hover {
+  background-color: var(--hud-hover);
+}
+.hud-btn.is-open,
+.hud-btn[aria-pressed='true'] {
+  background-color: var(--hud-fill);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.hud-btn:active .hud-ico {
+  transform: translateY(1px);
+}
+
+/* ---- tooltips over the bar ------------------------------------------------------------------------ */
+.hud-tip {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px 0 12px;
+  border-radius: 15px;
+  font: 400 13px/1 var(--hud-font);
+  color: var(--hud-text);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.2s ease, transform 0.35s var(--hud-ease);
+}
+.hud-tip.is-on {
+  opacity: 1;
+  transform: none;
+}
+.hud-tip .hud-kbd {
+  margin-left: 2px;
+}
+
+/* ---- panels ------------------------------------------------------------------------------------------ */
+.hud-panel {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  border-radius: 24px;
+  padding: 19px 22px 17px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px) scale(0.985);
+  transform-origin: 50% 100%;
+  transition: opacity 0.24s ease, transform 0.4s var(--hud-ease), visibility 0s linear 0.4s;
+}
+.hud-panel.is-open {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.32s ease, transform 0.55s var(--hud-ease);
+}
+.hud-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+}
+.hud-panel-title {
+  margin: 0;
+  font: 600 17.5px/26px var(--hud-font);
+  letter-spacing: -0.005em;
+  color: var(--hud-text);
+  white-space: nowrap;
+}
+.hud-close {
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  margin: -5px -9px -5px 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--hud-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.2s ease;
+}
+.hud-close:hover {
+  background-color: var(--hud-hover);
+}
+.hud-panel-sub {
+  margin-top: 4px;
+  font: 400 13px/18px var(--hud-font);
+  color: var(--hud-label);
+}
+.hud-panel-foot {
+  margin-top: 12px;
+  padding-top: 13px;
+  border-top: 1px solid var(--hud-line);
+  font: 400 12px/20px var(--hud-font);
+  color: var(--hud-faint);
+}
+.hud-panel-foot .hud-kbd {
+  height: 18px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  color: var(--hud-text-2);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+/* two columns (time and sky) */
+.hud-panel-sky {
+  width: 560px;
+}
+.hud-cols {
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr;
+  column-gap: 24px;
+  margin-top: 17px;
+}
+.hud-col-rule {
+  background: var(--hud-line);
+  margin-bottom: 1px;
+}
+.hud-col-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  height: 18px;
+  font: 400 12.5px/18px var(--hud-font);
+  color: var(--hud-label);
+}
+.hud-clock {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+canvas.hud-art {
+  display: block;
+  width: 100%;
+  height: 141px;
+  margin-top: 4px;
+}
+.hud-panel-season canvas.hud-art {
+  height: 168px;
+  margin-top: 8px;
+}
+
+/* previous / next picker */
+.hud-picker {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  height: 44px;
+  margin-top: 10px;
+}
+.hud-arrow {
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--hud-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.22s ease, box-shadow 0.22s ease;
+}
+.hud-arrow:hover {
+  background-color: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+.hud-arrow:active .hud-ico {
+  transform: scale(0.92);
+}
+.hud-picker-value {
+  overflow: hidden;
+  text-align: center;
+  white-space: nowrap;
+  font: 600 18px/26px var(--hud-font);
+  letter-spacing: -0.005em;
+  color: var(--hud-text);
+}
+.hud-picker-value span {
+  display: inline-block;
+}
+.hud-picker-value.is-next span {
+  animation: hud-in-next 0.42s var(--hud-ease);
+}
+.hud-picker-value.is-prev span {
+  animation: hud-in-prev 0.42s var(--hud-ease);
+}
+@keyframes hud-in-next {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+@keyframes hud-in-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+
+/* small switches */
+.hud-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 22px;
+  margin-top: 17px;
+  cursor: pointer;
+}
+.hud-toggle-label {
+  font: 400 13px/18px var(--hud-font);
+  color: var(--hud-text-2);
+}
+.hud-switch {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 36px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.2);
+  transition: background-color 0.3s ease;
+}
+.hud-switch-knob {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #f6f9f2;
+  box-shadow: 0 1px 3px rgba(4, 10, 6, 0.28);
+  transition: transform 0.38s var(--hud-ease);
+}
+.hud-switch[aria-checked='true'] {
+  background: var(--hud-on);
+}
+.hud-switch[aria-checked='true'] .hud-switch-knob {
+  transform: translateX(14px);
+}
+.hud-toggle-row:hover .hud-switch:not([aria-checked='true']) {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+/* one column: the time of year */
+.hud-panel-season {
+  width: 300px;
+}
+
+/* who you play */
+.hud-panel-modes {
+  width: 452px;
+}
+.hud-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 17px;
+}
+.hud-tile {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 14px 13px 13px;
+  border: 0;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--hud-text);
+  text-align: left;
+  transition: background-color 0.22s ease, box-shadow 0.22s ease;
+}
+.hud-tile:hover {
+  background: rgba(255, 255, 255, 0.085);
+}
+.hud-tile[aria-pressed='true'] {
+  background: var(--hud-fill);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.hud-tile-ico {
+  margin: 0 0 14px -1px;
+}
+.hud-tile-name {
+  font: 500 14.5px/20px var(--hud-font);
+  white-space: nowrap;
+}
+.hud-tile-line {
+  font: 400 12px/17px var(--hud-font);
+  color: var(--hud-label);
+  white-space: nowrap;
+}
+.hud-tile .hud-tile-key {
+  position: absolute;
+  top: 13px;
+  right: 12px;
+}
+
+/* the More menu */
+.hud-panel-more {
+  width: 248px;
+  padding: 6px;
+  border-radius: 20px;
+}
+.hud-menu-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 44px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--hud-text);
+  font: 400 14px/1 var(--hud-font);
+  text-align: left;
+  white-space: nowrap;
+  transition: background-color 0.2s ease;
+}
+.hud-menu-row:hover {
+  background: var(--hud-hover);
+}
+.hud-menu-row .hud-kbd {
+  margin-left: auto;
+}
+
+/* the Easter egg list, under the pill */
+.hud-panel-secrets {
+  width: 320px;
+  top: 0;
+  bottom: auto;
+  max-height: calc(100vh - 110px);
+  overflow: auto;
+  transform: translateY(-8px) scale(0.985);
+  transform-origin: 100% 0;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+.hud-secret-list {
+  margin-top: 12px;
+}
+.hud-secret {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  border-top: 1px solid var(--hud-line);
+  font: 400 14px/18px var(--hud-font);
+  color: var(--hud-text);
+}
+.hud-secret .hud-ico {
+  color: var(--hud-on);
+}
+.hud-secret.is-empty {
+  color: var(--hud-label);
+  font-size: 13px;
+}
+.hud-clue {
+  margin-top: 6px;
+  padding: 12px 14px 13px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.hud-clue[hidden] {
+  display: none;
+}
+.hud-clue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 20px;
+  font: 400 12.5px/18px var(--hud-font);
+  color: var(--hud-label);
+}
+.hud-clue-next {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  margin: -4px -8px -4px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--hud-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.hud-clue-next:hover {
+  background: var(--hud-hover);
+}
+.hud-clue-text {
+  margin: 6px 0 0;
+  font: 400 13.5px/19px var(--hud-font);
+  color: var(--hud-text-2);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* ---- the way back after hiding the interface (appears when the pointer nears the bottom) --------- */
+.hud-peek {
+  position: absolute;
+  left: 0;
+  bottom: var(--hud-bottom);
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 9px 0 14px;
+  border-radius: 20px;
+  font: 400 14px/1 var(--hud-font);
+  color: var(--hud-text);
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition: opacity 0.3s ease, transform 0.45s var(--hud-ease), visibility 0s linear 0.3s;
+}
+#ui.hud-is-hidden > .hud-peek.is-on {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.3s ease, transform 0.45s var(--hud-ease);
+}
+
+/* ---- the E prompt -------------------------------------------------------------------------------- */
+.hud-prompt {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 14px 0 6px;
+  border-radius: 17px;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+  will-change: transform, opacity;
+}
+.hud-prompt.is-on {
+  opacity: 1;
+}
+.hud-prompt .hud-prompt-key {
+  min-width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  padding: 0;
+  font: 600 12px/1 var(--hud-font);
+  color: #1c2620;
+  background: rgba(248, 251, 246, 0.94);
+  box-shadow: 0 1px 2px rgba(4, 10, 6, 0.3);
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+.hud-prompt .hud-prompt-key.is-down {
+  transform: scale(0.88);
+  background: rgba(220, 228, 214, 0.94);
+}
+.hud-prompt-label {
+  font: 400 14px/1 var(--hud-font);
+  color: var(--hud-text);
+}
+
+/* ---- toasts, top centre ---------------------------------------------------------------------------- */
+.hud-toasts {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--hud-edge);
+  height: 0;
+}
+.hud-toast {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 17px 0 14px;
+  border-radius: 20px;
+  font: 400 14px/1 var(--hud-font);
+  color: var(--hud-text-2);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity 0.35s ease, transform 0.5s var(--hud-ease), top 0.4s var(--hud-ease);
+}
+.hud-toast.is-on {
+  opacity: 1;
+  transform: none;
+}
+.hud-toast .hud-ico {
+  color: var(--hud-text);
+}
+.hud-toast b {
+  font-weight: 500;
+  color: var(--hud-text);
+}
+.hud-toast-tag {
+  margin-left: 2px;
+  color: var(--hud-label);
+  font-variant-numeric: tabular-nums;
+}
+.hud-toast .hud-kbd {
+  height: 20px;
+}
+
+/* key caps in text */
+.hud-kbd {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  margin: 0 1px;
+  border-radius: 6px;
+  font: 500 11.5px/1 var(--hud-font);
+  color: var(--hud-text);
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+/* ---- help overlay ------------------------------------------------------------------------------------ */
+.hud-help {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 12, 9, 0.26);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s ease, visibility 0s linear 0.3s;
+}
+.hud-help.is-open {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.3s ease;
+}
+.hud-help-card {
+  position: relative;
+  width: min(840px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 19px 26px 17px;
+  border-radius: 24px;
+  transform: translateY(10px) scale(0.985);
+  transition: transform 0.55s var(--hud-ease);
+}
+.hud-help.is-open .hud-help-card {
+  transform: none;
+}
+.hud-help-cols {
+  display: grid;
+  grid-template-columns: 1.3fr 1.05fr 0.9fr;
+  gap: 6px 34px;
+  margin-top: 16px;
+}
+.hud-help-col h3 {
+  margin: 0 0 8px;
+  font: 400 12.5px/18px var(--hud-font);
+  color: var(--hud-label);
+}
+.hud-help-row {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  align-items: center;
+  gap: 12px;
+  min-height: 31px;
+}
+.hud-help-col:nth-child(2) .hud-help-row {
+  grid-template-columns: 50px 1fr;
+}
+.hud-help-col:nth-child(3) .hud-help-row {
+  grid-template-columns: 40px 1fr;
+}
+.hud-help-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+.hud-help-keys .hud-kbd {
+  margin: 0;
+}
+.hud-help-keys em {
+  font: 400 12px/1 var(--hud-font);
+  font-style: normal;
+  color: var(--hud-label);
+  padding: 0 3px;
+}
+.hud-help-text {
+  font: 400 13.5px/1.3 var(--hud-font);
+  color: var(--hud-text-2);
+}
+.hud-help-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* ---- camera flash when a PNG is saved -------------------------------------------------------------- */
+.hud-flash {
+  position: absolute;
+  inset: 0;
+  background: #f4f7f2;
+  opacity: 0;
+}
+.hud-flash.is-on {
+  animation: hud-flash 0.6s ease-out;
+}
+@keyframes hud-flash {
+  0% {
+    opacity: 0.2;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---- smaller windows ----------------------------------------------------------------------------------- */
+@media (max-height: 760px) {
+  #ui {
+    --hud-bottom: 22px;
+  }
+  canvas.hud-art {
+    height: 112px;
+  }
+  .hud-panel-season canvas.hud-art {
+    height: 138px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-place,
+  .hud-place-name span,
+  .hud-eggs,
+  .hud-bar,
+  .hud-panel,
+  .hud-prompt,
+  .hud-toast,
+  .hud-tip,
+  .hud-help,
+  .hud-help-card,
+  .hud-switch-knob {
+    transition-duration: 0.01s !important;
+  }
+  .hud-eggs.is-pop,
+  .hud-flash.is-on,
+  .hud-picker-value span {
+    animation: none !important;
+  }
+}
